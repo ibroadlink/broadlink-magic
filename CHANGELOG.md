@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2
+
+- Skip `mtag` blocks the importer does not use, instead of rejecting the
+  family import when one of them is not JSON.
+- Accept `mtag` data with extra bytes after the JSON document, as written by
+  some Magic Home Android builds.
+
+## 0.1.1
 ## 0.1.1
 
 - Keep device, family and virtual subdevice keys out of the data class

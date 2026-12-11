@@ -23,6 +23,8 @@ from .models import (
     rm_profile_for_pid,
 )
 
+_KNOWN_MTAGS = frozenset({"familyInfo", "devlist", "grouplist", "scenelist"})
+
 
 def _get(mapping: Mapping[str, Any], *names: str, default: Any = None) -> Any:
     for name in names:
@@ -58,9 +60,12 @@ def _decode_mtag(value: object) -> object:
     except (binascii.Error, ValueError) as err:
         raise ImportDataError("invalid mtag base64 data") from err
     try:
-        return json.loads(decoded)
+        text = decoded.decode("utf-8-sig").lstrip()
+        # Some Magic Home app builds append bytes after the JSON document.
+        value, _ = json.JSONDecoder().raw_decode(text)
     except (UnicodeDecodeError, json.JSONDecodeError) as err:
         raise ImportDataError("mtag data is not valid JSON") from err
+    return value
 
 
 def _parse_rooms(data: Mapping[str, Any]) -> list[Room]:
@@ -291,6 +296,8 @@ def _parse_import_payload(body: bytes) -> list[Family]:
             if not isinstance(mtag_entry, Mapping):
                 raise ImportDataError("dataList entry must be an object")
             mtag = _string(_get(mtag_entry, "mtag"))
+            if mtag not in _KNOWN_MTAGS:
+                continue
             decoded = _decode_mtag(_get(mtag_entry, "data"))
             if mtag == "familyInfo":
                 if not isinstance(decoded, Mapping):

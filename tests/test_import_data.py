@@ -18,7 +18,11 @@ from broadlink_magic import (
 
 
 def _b64(value: object) -> str:
-    return base64.b64encode(json.dumps(value).encode()).decode()
+    return _raw_b64(json.dumps(value).encode())
+
+
+def _raw_b64(data: bytes) -> str:
+    return base64.b64encode(data).decode()
 
 
 def _payload_for_devices(
@@ -157,6 +161,59 @@ def test_missing_or_invalid_bletoken_is_rejected(bletoken: str) -> None:
     with pytest.raises(ImportDataError) as err:
         parse_import_payload(body)
     assert "secret" not in str(err.value)
+
+
+def test_unknown_mtags_are_ignored() -> None:
+    body = json.dumps(
+        [
+            {
+                "did": "family",
+                "dataList": [
+                    {"mtag": "familyInfo", "data": _b64({"bletoken": "00010203"})},
+                    {"mtag": "roomconfig", "data": _raw_b64(b"\x00\x01")},
+                    {"mtag": "other", "data": ""},
+                    {"mtag": "devlist", "data": _b64([])},
+                ],
+            }
+        ]
+    ).encode()
+    (family,) = parse_import_payload(body)
+    assert family.bletoken == "00010203"
+
+
+@pytest.mark.parametrize("suffix", [b"\x00", b"\n", b"\x00\x00garbage", b"}"])
+def test_mtag_json_with_trailing_bytes(suffix: bytes) -> None:
+    raw = json.dumps({"name": "Home", "bletoken": "00010203"}).encode()
+    body = json.dumps(
+        [
+            {
+                "did": "family",
+                "dataList": [
+                    {
+                        "mtag": "familyInfo",
+                        "data": _raw_b64(b"\xef\xbb\xbf " + raw + suffix),
+                    },
+                    {"mtag": "devlist", "data": _b64([])},
+                ],
+            }
+        ]
+    ).encode()
+    (family,) = parse_import_payload(body)
+    assert family.name == "Home"
+
+
+@pytest.mark.parametrize("data", [b"not json", b"\xff\xfe", b""])
+def test_known_mtag_without_json_is_rejected(data: bytes) -> None:
+    body = json.dumps(
+        [
+            {
+                "did": "family",
+                "dataList": [{"mtag": "devlist", "data": _raw_b64(data)}],
+            }
+        ]
+    ).encode()
+    with pytest.raises(ImportDataError):
+        parse_import_payload(body)
 
 
 def test_missing_bletoken_without_family_info_is_rejected() -> None:
