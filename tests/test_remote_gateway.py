@@ -224,7 +224,8 @@ async def test_session_expires_after_industry_timeout() -> None:
         ("192.0.2.10", 41001),
     )
     gateway = gateways.gateways[0]
-    gateways.expire_sessions(gateway.last_seen + 180)
+    gateway.last_seen = 1000.0
+    gateways.expire_sessions(1180.0)
     assert await gateways.send_remote_payloads(4660, [b"\x01"]) == 0
     assert sent == []
 
